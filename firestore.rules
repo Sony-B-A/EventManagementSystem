@@ -1,0 +1,370 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isFaculty() {
+      return userDocExists() && getUserRole() == 'faculty';
+    }
+
+    function isStudent() {
+      return userDocExists() && getUserRole() == 'student';
+    }
+
+    // --- Validation Blueprints (Validation Synchronicity with firebase-blueprint.json) ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'department',
+          'campusId', 'academicYear', 'designation', 'phone',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'department',
+          'campusId', 'academicYear', 'designation', 'phone',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.role in ['student', 'faculty']
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.campusId is string && data.campusId.size() >= 2 && data.campusId.size() <= 40
+        && data.academicYear is string && data.academicYear.size() <= 40
+        && data.designation is string && data.designation.size() <= 80
+        && data.phone is string && data.phone.size() <= 24
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'category', 'eventType', 'date', 'time',
+          'venue', 'registrationDeadline', 'capacity', 'registeredCount',
+          'status', 'createdBy', 'coordinatorName', 'coordinatorDepartment',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'category', 'eventType', 'date', 'time',
+          'venue', 'registrationDeadline', 'capacity', 'registeredCount',
+          'status', 'createdBy', 'coordinatorName', 'coordinatorDepartment',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 2000
+        && data.category in ['Competitions', 'Cultural Events', 'Annual Day', 'Other']
+        && data.eventType in ['Individual', 'Team', 'Workshop', 'Ceremony']
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.time is string && data.time.size() == 5 && data.time.matches('^\\d{2}:\\d{2}$')
+        && data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 120
+        && data.registrationDeadline is string && data.registrationDeadline.size() == 10 && data.registrationDeadline.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.capacity is int && data.capacity >= 1 && data.capacity <= 5000
+        && data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= data.capacity
+        && data.status in ['draft', 'published', 'closed']
+        && isValidId(data.createdBy)
+        && data.coordinatorName is string && data.coordinatorName.size() >= 2 && data.coordinatorName.size() <= 80
+        && data.coordinatorDepartment is string && data.coordinatorDepartment.size() >= 2 && data.coordinatorDepartment.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll([
+          'eventId', 'eventTitle', 'eventDate', 'eventTime', 'eventVenue',
+          'eventCategory', 'facultyId', 'studentId', 'studentName',
+          'studentEmail', 'studentCampusId', 'studentDepartment',
+          'studentYear', 'status', 'notes', 'registeredAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'eventTitle', 'eventDate', 'eventTime', 'eventVenue',
+          'eventCategory', 'facultyId', 'studentId', 'studentName',
+          'studentEmail', 'studentCampusId', 'studentDepartment',
+          'studentYear', 'status', 'notes', 'registeredAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && data.eventTitle is string && data.eventTitle.size() >= 3 && data.eventTitle.size() <= 120
+        && data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.eventTime is string && data.eventTime.size() == 5 && data.eventTime.matches('^\\d{2}:\\d{2}$')
+        && data.eventVenue is string && data.eventVenue.size() >= 2 && data.eventVenue.size() <= 120
+        && data.eventCategory in ['Competitions', 'Cultural Events', 'Annual Day', 'Other']
+        && isValidId(data.facultyId)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80
+        && data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 200
+        && data.studentCampusId is string && data.studentCampusId.size() >= 2 && data.studentCampusId.size() <= 40
+        && data.studentDepartment is string && data.studentDepartment.size() >= 2 && data.studentDepartment.size() <= 80
+        && data.studentYear is string && data.studentYear.size() <= 40
+        && data.status in ['confirmed', 'cancelled']
+        && data.notes is string && data.notes.size() <= 300
+        && data.registeredAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'title', 'content', 'category', 'priority', 'audience',
+          'relatedEventId', 'relatedEventTitle', 'authorId',
+          'authorName', 'authorDepartment', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'content', 'category', 'priority', 'audience',
+          'relatedEventId', 'relatedEventTitle', 'authorId',
+          'authorName', 'authorDepartment', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 10 && data.content.size() <= 2500
+        && data.category in ['Competition Prizes', 'Cultural Events', 'Freshers', 'Farewell', 'Annual Day', 'General']
+        && data.priority in ['normal', 'important']
+        && data.audience == 'campus'
+        && data.relatedEventId is string && data.relatedEventId.size() <= 128
+        && data.relatedEventTitle is string && data.relatedEventTitle.size() <= 120
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.authorDepartment is string && data.authorDepartment.size() >= 2 && data.authorDepartment.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles (Strict PII Isolation & Immutable Role)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'department', 'campusId', 'academicYear',
+          'designation', 'phone', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // 2. Campus Events (Faculty Owner CRUD + Atomic Student Seat Sync)
+    match /events/{eventId} {
+      allow get: if isSignedIn()
+        && isValidId(eventId)
+        && (existing().status in ['published', 'closed'] || existing().createdBy == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.status in ['published', 'closed'] || resource.data.createdBy == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().registeredCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isFaculty();
+
+      allow update: if isVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Faculty coordinator edits, publishes, or closes their own event
+          (
+            existing().createdBy == request.auth.uid
+            && isFaculty()
+            && incoming().registeredCount == existing().registeredCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'eventType', 'date', 'time',
+              'venue', 'registrationDeadline', 'capacity', 'status',
+              'coordinatorName', 'coordinatorDepartment', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Student reserves a seat atomically with a new or re-confirmed registration
+          (
+            isStudent()
+            && existing().status == 'published'
+            && incoming().registeredCount == existing().registeredCount + 1
+            && incoming().registeredCount <= existing().capacity
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
+            && (
+              !exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+              || get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+            )
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'confirmed'
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.studentId == request.auth.uid
+          )
+          ||
+          // Action 3: Student releases a seat atomically when cancelling a confirmed registration
+          (
+            isStudent()
+            && existing().registeredCount >= 1
+            && incoming().registeredCount == existing().registeredCount - 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
+            && exists(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'confirmed'
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.studentId == request.auth.uid
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(eventId)
+        && existing().createdBy == request.auth.uid
+        && isFaculty();
+    }
+
+    // 3. Event Registrations (Deterministic ID + Atomic Seat Sync)
+    match /registrations/{registrationId} {
+      allow get: if isSignedIn()
+        && isValidId(registrationId)
+        && (existing().studentId == request.auth.uid || existing().facultyId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.studentId == request.auth.uid || resource.data.facultyId == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(registrationId)
+        && isValidRegistration(incoming())
+        && registrationId == (incoming().eventId + '_' + request.auth.uid)
+        && incoming().studentId == request.auth.uid
+        && incoming().status == 'confirmed'
+        && incoming().registeredAt == request.time
+        && incoming().updatedAt == request.time
+        && isStudent()
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status == 'published'
+        && incoming().facultyId == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.createdBy
+        && getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount + 1;
+
+      allow update: if isVerified()
+        && isValidId(registrationId)
+        && isValidRegistration(incoming())
+        && existing().studentId == request.auth.uid
+        && incoming().studentId == existing().studentId
+        && incoming().eventId == existing().eventId
+        && incoming().facultyId == existing().facultyId
+        && incoming().registeredAt == existing().registeredAt
+        && incoming().updatedAt == request.time
+        && isStudent()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+        && (
+          // Action 1: Cancel a confirmed registration
+          (
+            existing().status == 'confirmed'
+            && incoming().status == 'cancelled'
+            && getAfter(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount - 1
+          )
+          ||
+          // Action 2: Re-confirm a previously cancelled registration
+          (
+            existing().status == 'cancelled'
+            && incoming().status == 'confirmed'
+            && get(/databases/$(database)/documents/events/$(existing().eventId)).data.status == 'published'
+            && getAfter(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount + 1
+          )
+          ||
+          // Action 3: Update participation notes without changing status
+          (
+            incoming().status == existing().status
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(registrationId)
+        && existing().facultyId == request.auth.uid
+        && isFaculty();
+    }
+
+    // 4. Announcements (Campus-Wide Visibility + Faculty Author CRUD)
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId);
+
+      allow list: if isSignedIn() && resource.data.audience == 'campus';
+
+      allow create: if isVerified()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isFaculty();
+
+      allow update: if isVerified()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && existing().authorId == request.auth.uid
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isFaculty()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'content', 'category', 'priority', 'audience',
+          'relatedEventId', 'relatedEventTitle', 'authorName',
+          'authorDepartment', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified()
+        && isValidId(announcementId)
+        && existing().authorId == request.auth.uid
+        && isFaculty();
+    }
+  }
+}

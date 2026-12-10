@@ -1,0 +1,6 @@
+{
+  "name": "Campus Event Management System",
+  "description": "Centralized college platform for campus event announcements, discovery, and student registrations across Student and Faculty Coordinator portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

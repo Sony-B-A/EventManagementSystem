@@ -1,0 +1,435 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Campus user account profile with role-based access control (student or faculty coordinator).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Verified institutional or Google email address."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Full name of the student or faculty coordinator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "faculty"],
+          "description": "Portal role assigned at registration and immutable afterwards."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Academic department (e.g., Computer Science, Cultural Committee)."
+        },
+        "campusId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Student Roll Number or Faculty Employee ID."
+        },
+        "academicYear": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Academic year for students or N/A for faculty."
+        },
+        "designation": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Faculty designation or Student."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Contact phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "department",
+        "campusId",
+        "academicYear",
+        "designation",
+        "phone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CampusEvent": {
+      "title": "CampusEvent",
+      "description": "College event created and managed by a faculty coordinator.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Event title."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000,
+          "description": "Detailed event description, rules, and schedule notes."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Competitions", "Cultural Events", "Annual Day", "Other"],
+          "description": "Primary event category."
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["Individual", "Team", "Workshop", "Ceremony"],
+          "description": "Participation format."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Event date in YYYY-MM-DD format."
+        },
+        "time": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Event start time in HH:MM 24h format."
+        },
+        "venue": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Campus venue or auditorium name."
+        },
+        "registrationDeadline": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Last date for student registration in YYYY-MM-DD format."
+        },
+        "capacity": {
+          "type": "integer",
+          "description": "Maximum number of seats available."
+        },
+        "registeredCount": {
+          "type": "integer",
+          "description": "Current number of confirmed student registrations."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "closed"],
+          "description": "Publication and registration lifecycle state."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the faculty coordinator who owns this event."
+        },
+        "coordinatorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Name of the organizing faculty coordinator."
+        },
+        "coordinatorDepartment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Organizing department."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "category",
+        "eventType",
+        "date",
+        "time",
+        "venue",
+        "registrationDeadline",
+        "capacity",
+        "registeredCount",
+        "status",
+        "createdBy",
+        "coordinatorName",
+        "coordinatorDepartment",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Student registration for a specific campus event. Document ID is deterministic: {eventId}_{studentId}.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced event document ID."
+        },
+        "eventTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Snapshot of the event title."
+        },
+        "eventDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Event date."
+        },
+        "eventTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Event time."
+        },
+        "eventVenue": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Event venue."
+        },
+        "eventCategory": {
+          "type": "string",
+          "enum": ["Competitions", "Cultural Events", "Annual Day", "Other"],
+          "description": "Event category."
+        },
+        "facultyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the faculty coordinator who created the event."
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the registered student."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Student full name."
+        },
+        "studentEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Student email address."
+        },
+        "studentCampusId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Student Roll Number."
+        },
+        "studentDepartment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Student department."
+        },
+        "studentYear": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Student academic year."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "cancelled"],
+          "description": "Registration status."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional team or participation notes."
+        },
+        "registeredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "eventId",
+        "eventTitle",
+        "eventDate",
+        "eventTime",
+        "eventVenue",
+        "eventCategory",
+        "facultyId",
+        "studentId",
+        "studentName",
+        "studentEmail",
+        "studentCampusId",
+        "studentDepartment",
+        "studentYear",
+        "status",
+        "notes",
+        "registeredAt",
+        "updatedAt"
+      ]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Campus-wide notice or prize announcement published by a faculty coordinator.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Announcement headline."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2500,
+          "description": "Full announcement message."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Competition Prizes", "Cultural Events", "Freshers", "Farewell", "Annual Day", "General"],
+          "description": "Announcement topic category."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "important"],
+          "description": "Announcement urgency level."
+        },
+        "audience": {
+          "type": "string",
+          "enum": ["campus"],
+          "description": "Target audience scope."
+        },
+        "relatedEventId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional linked event ID."
+        },
+        "relatedEventTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional linked event title."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the faculty coordinator publishing the announcement."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Name of the publishing faculty coordinator."
+        },
+        "authorDepartment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Department of the publishing faculty coordinator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "content",
+        "category",
+        "priority",
+        "audience",
+        "relatedEventId",
+        "relatedEventTitle",
+        "authorId",
+        "authorName",
+        "authorDepartment",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated by owner UID."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CampusEvent" },
+      "description": "Campus events created by faculty coordinators and discovered by students."
+    },
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Student event registrations keyed deterministically as {eventId}_{studentId}."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Campus announcements published by faculty coordinators."
+    }
+  }
+}
