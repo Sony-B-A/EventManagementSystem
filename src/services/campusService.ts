@@ -3,7 +3,6 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocs,
   limit,
   onSnapshot,
   query,
@@ -12,7 +11,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -39,6 +37,32 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
     return snap.data() as UserProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function checkFacultyAllowlist(email: string): Promise<{
+  eligible: boolean;
+  department?: string;
+  designation?: string;
+}> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return { eligible: false };
+  try {
+    const snap = await getDoc(doc(db, 'faculty_allowlist', normalized));
+    if (!snap.exists()) return { eligible: false };
+    const data = snap.data() as {
+      active?: boolean;
+      department?: string;
+      designation?: string;
+    };
+    if (data.active !== true) return { eligible: false };
+    return {
+      eligible: true,
+      department: data.department,
+      designation: data.designation,
+    };
+  } catch {
+    return { eligible: false };
   }
 }
 
@@ -243,26 +267,23 @@ export async function updateCampusEvent(
   }
 }
 
-export async function deleteCampusEvent(
-  eventId: string,
-  facultyId: string
-): Promise<void> {
+export async function deleteCampusEvent(eventId: string): Promise<void> {
   const path = `events/${eventId}`;
   try {
-    const regQuery = query(
-      collection(db, 'registrations'),
-      where('facultyId', '==', facultyId),
-      where('eventId', '==', eventId),
-      limit(300)
-    );
-    const regSnap = await getDocs(regQuery);
-    const batch = writeBatch(db);
-    regSnap.docs.forEach((regDoc) => {
-      batch.delete(regDoc.ref);
-    });
-    batch.delete(doc(db, 'events', eventId));
-    await batch.commit();
+    const snap = await getDoc(doc(db, 'events', eventId));
+    if (snap.exists()) {
+      const data = snap.data() as Omit<CampusEvent, 'id'>;
+      if (data.registeredCount > 0) {
+        throw new Error(
+          'APP_VALIDATION:Events with registered students cannot be deleted directly. Close the event instead.'
+        );
+      }
+    }
+    await deleteDoc(doc(db, 'events', eventId));
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('APP_VALIDATION:')) {
+      throw new Error(error.message.replace('APP_VALIDATION:', ''));
+    }
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

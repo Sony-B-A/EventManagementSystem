@@ -412,9 +412,53 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "FacultyAllowlistEntry": {
+      "title": "FacultyAllowlistEntry",
+      "description": "Trusted institutional allowlist entry authorizing a verified email to register as a Faculty Coordinator. Keyed by lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Lowercase institutional email address."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether faculty provisioning is currently active for this email."
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional pre-assigned academic department."
+        },
+        "designation": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional pre-assigned faculty designation."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Identifier of the institutional administrator or backend process that added this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "active", "addedBy", "createdAt"]
     }
   },
   "firestore": {
+    "/faculty_allowlist/{email}": {
+      "schema": { "$ref": "#/entities/FacultyAllowlistEntry" },
+      "description": "Trusted institutional faculty allowlist provisioned outside client SDKs."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user profiles isolated by owner UID."

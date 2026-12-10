@@ -104,6 +104,7 @@ export function FacultyPortal({
   const [confirmDeleteEvent, setConfirmDeleteEvent] =
     useState<CampusEvent | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Registrations tab state
   const [selectedEventIdFilter, setSelectedEventIdFilter] = useState('all');
@@ -318,9 +319,14 @@ export function FacultyPortal({
   async function handleConfirmDelete() {
     if (!confirmDeleteEvent) return;
     setDeleteBusy(true);
+    setDeleteError(null);
     try {
-      await deleteCampusEvent(confirmDeleteEvent.id, profile.uid);
+      await deleteCampusEvent(confirmDeleteEvent.id);
       setConfirmDeleteEvent(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Unable to delete event.'
+      );
     } finally {
       setDeleteBusy(false);
     }
@@ -1086,14 +1092,23 @@ export function FacultyPortal({
                         Edit
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteEvent(ev)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg whitespace-nowrap"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Delete
-                      </button>
+                      {ev.registeredCount === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setConfirmDeleteEvent(ev);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      ) : (
+                        <span className="px-3 py-2 text-xs text-slate-500 whitespace-nowrap">
+                          Close instead of deleting
+                        </span>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -1520,12 +1535,16 @@ export function FacultyPortal({
               Delete Event?
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed mb-5">
-              Deleting <strong>{confirmDeleteEvent.title}</strong> will permanently remove the event
-              {confirmDeleteEvent.registeredCount > 0
-                ? ` and its ${confirmDeleteEvent.registeredCount} student registration(s)`
-                : ''}
-              . This action cannot be undone.
+              Deleting <strong>{confirmDeleteEvent.title}</strong> will permanently remove this event. This action cannot be undone.
             </p>
+            {deleteError && (
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800"
+              >
+                {deleteError}
+              </div>
+            )}
             <div className="flex items-center justify-end gap-3">
               <button
                 type="button"

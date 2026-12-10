@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   ArrowRight,
@@ -10,7 +10,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
-import { createUserProfile } from '../services/campusService';
+import {
+  checkFacultyAllowlist,
+  createUserProfile,
+} from '../services/campusService';
 import {
   ACADEMIC_YEARS,
   CAMPUS_DEPARTMENTS,
@@ -42,6 +45,38 @@ export function AuthGate({ firebaseUser, onProfileCreated }: AuthGateProps) {
   const [phone, setPhone] = useState('');
   const [regSubmitting, setRegSubmitting] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
+  const [facultyEligible, setFacultyEligible] = useState(false);
+  const [checkingEligibility, setCheckingEligibility] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const email = firebaseUser?.email;
+    if (!email) {
+      setFacultyEligible(false);
+      return;
+    }
+
+    setCheckingEligibility(true);
+    void checkFacultyAllowlist(email).then((res) => {
+      if (!active) return;
+      setFacultyEligible(res.eligible);
+      if (res.eligible) {
+        if (res.department && CAMPUS_DEPARTMENTS.includes(res.department)) {
+          setDepartment(res.department);
+        }
+        if (res.designation) {
+          setDesignation(res.designation);
+        }
+      } else {
+        setSelectedRole('student');
+      }
+      setCheckingEligibility(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser?.email]);
 
   async function handleGoogleSignIn() {
     setAuthError(null);
@@ -298,16 +333,26 @@ export function AuthGate({ firebaseUser, onProfileCreated }: AuthGateProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedRole('faculty')}
+                      disabled={!facultyEligible || checkingEligibility}
+                      onClick={() => {
+                        if (facultyEligible) setSelectedRole('faculty');
+                      }}
                       className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
                         selectedRole === 'faculty'
                           ? 'bg-navy-900 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
+                          : facultyEligible
+                            ? 'text-slate-600 hover:text-slate-900'
+                            : 'text-slate-400 cursor-not-allowed'
                       }`}
                     >
                       Faculty Coordinator
                     </button>
                   </div>
+                  {!checkingEligibility && !facultyEligible && (
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      Faculty Coordinator accounts require institutional allowlist verification. Standard accounts register as Student.
+                    </p>
+                  )}
                 </div>
 
                 <div>

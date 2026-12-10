@@ -18,6 +18,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(email) {
+      return email is string && email.size() >= 3 && email.size() <= 200 && email.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -42,8 +46,12 @@ service cloud.firestore {
       return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function getUserRole() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      return getUserDoc().role;
     }
 
     function isFaculty() {
@@ -52,6 +60,13 @@ service cloud.firestore {
 
     function isStudent() {
       return userDocExists() && getUserRole() == 'student';
+    }
+
+    function isAllowlistedFaculty() {
+      return isVerified()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/faculty_allowlist/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/faculty_allowlist/$(request.auth.token.email.lower())).data.active == true;
     }
 
     // --- Validation Blueprints (Validation Synchronicity with firebase-blueprint.json) ---
@@ -143,6 +158,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function matchesStudentProfile(data, studentDoc) {
+      return data.studentName == studentDoc.displayName
+        && data.studentEmail == studentDoc.email
+        && data.studentCampusId == studentDoc.campusId
+        && data.studentDepartment == studentDoc.department
+        && data.studentYear == studentDoc.academicYear;
+    }
+
+    function matchesEventSnapshot(data, eventDoc) {
+      return data.facultyId == eventDoc.createdBy
+        && data.eventTitle == eventDoc.title
+        && data.eventDate == eventDoc.date
+        && data.eventTime == eventDoc.time
+        && data.eventVenue == eventDoc.venue
+        && data.eventCategory == eventDoc.category;
+    }
+
     function isValidAnnouncement(data) {
       return data.keys().hasAll([
           'title', 'content', 'category', 'priority', 'audience',
@@ -170,7 +202,17 @@ service cloud.firestore {
 
     // --- Collection Rules ---
 
-    // 1. User Profiles (Strict PII Isolation & Immutable Role)
+    // 0. Trusted Faculty Allowlist (Read-only own check; writes forbidden from ordinary clients)
+    match /faculty_allowlist/{email} {
+      allow get: if isVerified()
+        && isValidEmailId(email)
+        && request.auth.token.email is string
+        && email == request.auth.token.email.lower();
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // 1. User Profiles (Strict PII Isolation, Token Email Match & Trusted Faculty Provisioning)
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -180,6 +222,12 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUser(incoming())
         && incoming().uid == request.auth.uid
+        && request.auth.token.email is string
+        && incoming().email == request.auth.token.email
+        && (
+          incoming().role == 'student'
+          || (incoming().role == 'faculty' && isAllowlistedFaculty())
+        )
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -200,7 +248,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 2. Campus Events (Faculty Owner CRUD + Atomic Student Seat Sync)
+    // 2. Campus Events (Faculty Owner CRUD + Atomic Student Seat Sync; no client deletion when registrations exist)
     match /events/{eventId} {
       allow get: if isSignedIn()
         && isValidId(eventId)
@@ -250,6 +298,7 @@ service cloud.firestore {
             )
             && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'confirmed'
             && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.studentId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.eventId == eventId
           )
           ||
           // Action 3: Student releases a seat atomically when cancelling a confirmed registration
@@ -262,16 +311,19 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'confirmed'
             && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
             && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.studentId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.eventId == eventId
           )
         );
 
+      // Events with active registrations cannot be deleted via ordinary client access; close instead
       allow delete: if isVerified()
         && isValidId(eventId)
         && existing().createdBy == request.auth.uid
+        && existing().registeredCount == 0
         && isFaculty();
     }
 
-    // 3. Event Registrations (Deterministic ID + Atomic Seat Sync)
+    // 3. Event Registrations (Deterministic ID, Verified Snapshot Integrity & Atomic Seat Sync; no client deletion)
     match /registrations/{registrationId} {
       allow get: if isSignedIn()
         && isValidId(registrationId)
@@ -289,9 +341,11 @@ service cloud.firestore {
         && incoming().registeredAt == request.time
         && incoming().updatedAt == request.time
         && isStudent()
+        && matchesStudentProfile(incoming(), getUserDoc())
         && exists(/databases/$(database)/documents/events/$(incoming().eventId))
         && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status == 'published'
-        && incoming().facultyId == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.createdBy
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount < get(/databases/$(database)/documents/events/$(incoming().eventId)).data.capacity
+        && matchesEventSnapshot(incoming(), get(/databases/$(database)/documents/events/$(incoming().eventId)).data)
         && getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount + 1;
 
       allow update: if isVerified()
@@ -317,7 +371,9 @@ service cloud.firestore {
           (
             existing().status == 'cancelled'
             && incoming().status == 'confirmed'
+            && exists(/databases/$(database)/documents/events/$(existing().eventId))
             && get(/databases/$(database)/documents/events/$(existing().eventId)).data.status == 'published'
+            && get(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount < get(/databases/$(database)/documents/events/$(existing().eventId)).data.capacity
             && getAfter(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount + 1
           )
           ||
@@ -327,15 +383,15 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerified()
-        && isValidId(registrationId)
-        && existing().facultyId == request.auth.uid
-        && isFaculty();
+      // Direct client deletion forbidden to prevent seat-count desynchronization
+      allow delete: if false;
     }
 
     // 4. Announcements (Campus-Wide Visibility + Faculty Author CRUD)
     match /announcements/{announcementId} {
-      allow get: if isSignedIn() && isValidId(announcementId);
+      allow get: if isSignedIn()
+        && isValidId(announcementId)
+        && existing().audience == 'campus';
 
       allow list: if isSignedIn() && resource.data.audience == 'campus';
 
